@@ -12,7 +12,6 @@ using HarmonyLib;
 using Verse.AI;
 using Dryads;
 using KTrie;
-using System.Runtime.Remoting.Messaging;
 
 namespace Dryad
 {
@@ -448,12 +447,7 @@ namespace Dryad
             mechanoidDisruption *= Main.settings.mechPenaltyScale;
             
             float totalHarmony = mapHarmony - mechanoidDisruption;
-            mechanoidDisruption -= totalHarmony;
-            if (mechanoidDisruption > 0)
-            {
-                harmonyDisruption -= mechanoidDisruption * 2;
-            }
-            else mechanoidDisruption = 0; // For the tooltip.
+            // Mechs reduce map harmony. Nearby buildings determine local efficiency.
 
             float harmonyEfficiency = harmonyDisruption switch
             {
@@ -504,13 +498,9 @@ namespace Dryad
                 Log.Error("No tiers defined for " + parent.def.defName);
                 return null;
             }
-            var tier = NewProps.gauTiers.First(t => t.New_IsValidFor(this, localHarmony, totalHarmony, totalShrineWealth, otherGauranlenDist, animaStoneCount, ref info));
-
-            if (tier == null)
-            {
-                Log.Error("No valid tier found for " + parent.def.defName);
-                return null;
-            }
+            // The final tier is the fallback even when map harmony is below its configured minimum.
+            var tier = NewProps.gauTiers.FirstOrDefault(t => t.New_IsValidFor(this, localHarmony, totalHarmony, totalShrineWealth, otherGauranlenDist, animaStoneCount, ref info))
+                ?? NewProps.gauTiers.Last();
             List<(Building thing, float distance)> thingsNearby = allBuildings.Select(b => (b, b.Position.DistanceTo(parent.Position))).ToList();
 
             var tracker = new TreeTierTracker(this, tier, thingsNearby, info);
@@ -683,6 +673,29 @@ namespace Dryad
                 EffecterDefOf.DryadEmergeFromCocoon.Spawn(pawn.Position, pawn.Map).Cleanup();
                 numGreater++;
             }
+        }
+
+        [HarmonyPatch(typeof(CompTreeConnection), nameof(ShouldReturnToTree))]
+        [HarmonyPostfix]
+        public static void KeepSupportedGreaterDryads(CompTreeConnection __instance, Pawn dryad, ref bool __result)
+        {
+            if (__instance is not CompNewTreeConnection tree || tree.maxGreater <= 0
+                || tree.Dryads.Count <= tree.MaxDryads || !tree.Dryads.Contains(dryad)
+                || tree.GreaterDryadKind is not PawnKindDef greaterKind)
+            {
+                return;
+            }
+
+            // Vanilla sorts kinds other than the regular caste first. Keep the supported
+            // Greater Dryads when the reserved slots force regular dryads back into the tree.
+            var keepGreater = tree.Dryads.Where(pawn => pawn.kindDef == greaterKind)
+                .OrderByDescending(pawn => pawn.ageTracker.AgeChronologicalTicks)
+                .Take(Math.Min(tree.maxGreater, tree.MaxDryads)).ToList();
+            if (keepGreater.Count == 0) return;
+            __result = tree.Dryads.Where(pawn => !keepGreater.Contains(pawn))
+                .OrderBy(pawn => pawn.kindDef == tree.DryadKind)
+                .ThenBy(pawn => pawn.ageTracker.AgeChronologicalTicks)
+                .Take(tree.Dryads.Count - tree.MaxDryads).Contains(dryad);
         }
 
         /// <summary>

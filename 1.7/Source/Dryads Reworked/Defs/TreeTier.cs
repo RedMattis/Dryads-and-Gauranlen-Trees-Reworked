@@ -35,9 +35,8 @@ namespace Dryad
         {
             (int greaterAmount, int greaterCost) = GetGreaterDryadData(thingsFound, treeComp);
             int amount = dryadCount + dryadPerThing.Sum(pt => pt.CountToSpawn(thingsFound, "dryads"));
-            amount -= (-greaterAmount * (greaterCost - 1)); // cost - 1 Because it already counts as one.
-            amount = Mathf.Min(dryadMaxCount, amount);
-            return amount;
+            // Vanilla counts every pawn as one. Reserve the additional slots before upgrading.
+            return Math.Max(0, Math.Min(dryadMaxCount, amount) - greaterAmount * (greaterCost - 1));
         }
         public (int amount, int cost) GetGreaterDryadData(List<(Building thing, float distance)> thingsFound, CompNewTreeConnection treeComp)
         {
