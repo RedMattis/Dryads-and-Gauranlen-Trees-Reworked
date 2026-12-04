@@ -129,7 +129,7 @@
   </Operation>
 
   <Operation Class="PatchOperationConditional">
-    <xpath>Defs/ThingDef[defName="AnimusStone"]/stealable</xpath>
+    <xpath>Defs/ThingDef[defName="Plant_TreeGauranlen"]/stealable</xpath>
     <nomatch Class="PatchOperationAdd">
       <xpath>Defs/ThingDef[defName="Plant_TreeGauranlen"]</xpath>
       <value>
